@@ -35,7 +35,7 @@ function drawHistory(data,max){
  $('chart').replaceChildren(svg);
 }
 function render(){
- for(const id of ['newExpense','manual','voice','scan','export'])$(id).disabled=authInitializing||familyBusy||Boolean(remoteUser&&!remoteReady);
+ for(const id of ['newExpense','manual','voice','export'])$(id).disabled=authInitializing||familyBusy||Boolean(remoteUser&&!remoteReady);
  $('budgetLabel').textContent=groupId&&family?'Семья: '+family.name:'Личный бюджет';
  const t=totals(items);$('heroBalance').textContent=format(t.balance);$('income').textContent=format(t.income);$('expense').textContent=format(t.expense);
  const data=dayTotals(items,days(range)),sum=data.reduce((s,d)=>s+d.cents,0),max=Math.max(1,...data.map(d=>d.cents));$('periodTotal').textContent=format(sum);$('average').textContent=format(Math.round(sum/range));$('averagePeriod').textContent='За последние '+range+' дней';$('donutTotal').textContent=format(sum);

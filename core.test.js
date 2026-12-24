@@ -15,3 +15,12 @@ test('Инструкция только на телефоне после рег�
  assert.equal(shouldShowMobileInstall({userAgent:'iPhone',standalone:true}),false);
  assert.equal(shouldShowMobileInstall({userAgent:'Android 15 Mobile',standalone:true}),false);
 });
+
+test('Manual and voice UI wiring',async()=>{
+ const {readFile}=await import('node:fs/promises');
+ const html=await readFile(new URL('./index.html',import.meta.url),'utf8');
+ const app=await readFile(new URL('./app.js',import.meta.url),'utf8');
+ assert.deepEqual([...html.matchAll(/data-mode="([^"]+)"/g)].map(m=>m[1]),['manual','voice']);
+ assert.ok(!/scan|receipt|tesseract/i.test(app));
+ for(const m of app.matchAll(/\$\('([^']+)'\)/g)) assert.ok(html.includes('id="'+m[1]+'"'),'Missing DOM id: '+m[1]);
+});

@@ -1,22 +1,78 @@
 rules_version = '2';
 service cloud.firestore {
  match /databases/{database}/documents {
+  function verified() { return request.auth != null && request.auth.token.email_verified == true; }
+  function me(uid) { return verified() && request.auth.uid == uid; }
+  function uuid(id) { return id is string && id.matches('^[0-9a-f-]{36}$'); }
+  function familyPath(id) { return /databases/$(database)/documents/families/$(id); }
+  function membershipPath(uid) { return /databases/$(database)/documents/familyMemberships/$(uid); }
+  function invitePath(code) { return /databases/$(database)/documents/familyInvites/$(code); }
+  function familyOwner(id) { return verified() && get(familyPath(id)).data.owner == request.auth.uid; }
+  function familyMember(id) { return verified() && exists(membershipPath(request.auth.uid)) && get(membershipPath(request.auth.uid)).data.groupId == id; }
+  function validBudget(data) {
+    return data.items is list && data.items.size() <= 2000
+      && data.categories is map && data.categories.keys().hasOnly(['expense','income'])
+      && data.categories.expense is list && data.categories.expense.size() <= 100
+      && data.categories.income is list && data.categories.income.size() <= 100
+      && data.revision is int && data.revision > 0 && data.updatedAt == request.time;
+  }
   match /budgets/{uid} {
-    function owner() { return request.auth != null && request.auth.uid == uid && request.auth.token.email_verified == true; }
-    function valid() {
-      return request.resource.data.keys().hasOnly(['items','categories','revision','updatedAt'])
-        && request.resource.data.items is list && request.resource.data.items.size() <= 2000
-        && request.resource.data.categories is map
-        && request.resource.data.categories.keys().hasOnly(['expense','income'])
-        && request.resource.data.categories.expense is list && request.resource.data.categories.expense.size() <= 100
-        && request.resource.data.categories.income is list && request.resource.data.categories.income.size() <= 100
-        && request.resource.data.revision is int && request.resource.data.revision > 0
-        && request.resource.data.updatedAt == request.time;
-    }
-    allow read: if owner();
-    allow create: if owner() && valid() && request.resource.data.revision == 1;
-    allow update: if owner() && valid() && request.resource.data.revision == resource.data.revision + 1;
+    allow read: if me(uid);
+    allow create: if me(uid) && request.resource.data.keys().hasOnly(['items','categories','revision','updatedAt']) && validBudget(request.resource.data) && request.resource.data.revision == 1;
+    allow update: if me(uid) && request.resource.data.keys().hasOnly(['items','categories','revision','updatedAt']) && validBudget(request.resource.data) && request.resource.data.revision == resource.data.revision + 1;
     allow delete: if false;
+  }
+  match /families/{id} {
+    allow get: if familyMember(id);
+    allow create: if verified() && uuid(id)
+      && request.resource.data.keys().hasOnly(['owner','name','items','categories','revision','updatedAt'])
+      && request.resource.data.owner == request.auth.uid
+      && request.resource.data.name is string && request.resource.data.name.size() > 0 && request.resource.data.name.size() <= 40
+      && validBudget(request.resource.data) && request.resource.data.revision == 1
+      && request.resource.data.items.size() == 0 && request.resource.data.categories.expense.size() == 0 && request.resource.data.categories.income.size() == 0
+      && !exists(membershipPath(request.auth.uid))
+      && getAfter(membershipPath(request.auth.uid)).data.groupId == id;
+    allow update: if familyMember(id) && validBudget(request.resource.data)
+      && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['items','categories','revision','updatedAt'])
+      && request.resource.data.revision == resource.data.revision + 1;
+    allow list, delete: if false;
+  }
+  match /familyMemberships/{uid} {
+    function validMember() {
+      return request.resource.data.keys().hasOnly(['groupId','inviteCode','email'])
+        && uuid(request.resource.data.groupId) && request.resource.data.email == request.auth.token.email;
+    }
+    function validInvite(id,code) {
+      return uuid(code) && exists(invitePath(code))
+        && get(invitePath(code)).data.groupId == id
+        && get(invitePath(code)).data.email.lower() == request.auth.token.email.lower()
+        && get(invitePath(code)).data.expiresAt > request.time
+        && !existsAfter(invitePath(code));
+    }
+    allow get: if me(uid) || familyOwner(resource.data.groupId);
+    allow list: if familyOwner(resource.data.groupId);
+    allow create: if me(uid) && validMember() &&
+      ((request.resource.data.inviteCode == '' && getAfter(familyPath(request.resource.data.groupId)).data.owner == uid)
+        || validInvite(request.resource.data.groupId,request.resource.data.inviteCode));
+    allow update: if false;
+    allow delete: if verified() && get(familyPath(resource.data.groupId)).data.owner != uid
+      && (me(uid) || familyOwner(resource.data.groupId));
+  }
+  match /familyInvites/{code} {
+    function recipient() { return verified() && resource.data.email.lower() == request.auth.token.email.lower(); }
+    allow get: if recipient() || familyOwner(resource.data.groupId);
+    allow list: if false;
+    allow create: if verified() && uuid(code)
+      && request.resource.data.keys().hasOnly(['groupId','email','expiresAt'])
+      && uuid(request.resource.data.groupId) && familyOwner(request.resource.data.groupId)
+      && request.resource.data.email is string && request.resource.data.email.size() > 0 && request.resource.data.email.size() <= 254
+      && request.resource.data.expiresAt is timestamp && request.resource.data.expiresAt > request.time
+      && request.resource.data.expiresAt <= request.time + duration.value(7,'d');
+    allow update: if false;
+    allow delete: if familyOwner(resource.data.groupId) ||
+      (recipient() && resource.data.expiresAt > request.time && !exists(membershipPath(request.auth.uid))
+       && getAfter(membershipPath(request.auth.uid)).data.groupId == resource.data.groupId
+       && getAfter(membershipPath(request.auth.uid)).data.inviteCode == code);
   }
  }
 }

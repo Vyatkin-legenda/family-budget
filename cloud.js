@@ -18,7 +18,7 @@ export async function connect(){
  client={
   watch:cb=>auth.onAuthStateChanged(session,cb),
   async login(email,password){return auth.signInWithEmailAndPassword(session,email,password)},
-  async register(email,password,name){const {user}=await auth.createUserWithEmailAndPassword(session,email,password);await auth.updateProfile(user,{displayName:name});await auth.sendEmailVerification(user);return user},
+  async register(email,password,name){const {user}=await auth.createUserWithEmailAndPassword(session,email,password);await auth.updateProfile(user,{displayName:name});let verificationSent=true;try{await auth.sendEmailVerification(user)}catch{verificationSent=false}return {user,verificationSent}},
   async verify(){if(session.currentUser)await auth.sendEmailVerification(session.currentUser)},
   async reload(){const u=session.currentUser;if(!u)return null;await auth.reload(u);await u.getIdToken(true);return u},
   async reset(email){return auth.sendPasswordResetEmail(session,email)},

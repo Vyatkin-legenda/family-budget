@@ -34,3 +34,9 @@ test('CSV hostile formula values are neutralized',()=>{
  for(const v of ['=1+1','  =1+1','\n=1+1','\tdata','＋1','@SUM(1)','\uFEFF=1'])assert.ok(csvCell(v).startsWith('"\''));
  assert.equal(csvCell('hello,"world"'),'"hello,""world"""');
 });
+test('Мобильная подсказка при desktop UA и узком сенсорном экране',()=>{
+ assert.equal(shouldShowMobileInstall({userAgent:'Macintosh Safari',platform:'MacIntel',touchPoints:5,coarsePointer:true,screenShortSide:390}),true);
+ assert.equal(shouldShowMobileInstall({userAgent:'Macintosh Safari',platform:'MacIntel',touchPoints:5,coarsePointer:true,screenShortSide:820}),false);
+ assert.equal(shouldShowMobileInstall({userAgent:'Windows NT',touchPoints:0,coarsePointer:false,screenShortSide:390}),false);
+ assert.equal(shouldShowMobileInstall({userAgent:'iPhone',touchPoints:5,coarsePointer:true,screenShortSide:390,standalone:true}),false);
+});

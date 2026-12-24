@@ -19,6 +19,7 @@ export function validate(t){
 export function csvCell(value){let s=String(value);if(/^[\s\u0000-\u001f\u007f]*[=+\-@＝＋－＠]|^[\t\r\n]/u.test(s))s="'"+s;return '"'+s.replaceAll('"','""')+'"'}
 
 // The offer is intended for phones, not tablets or desktop browsers; skip existing home-screen apps.
-export function shouldShowMobileInstall({userAgent='',platform='',mobile=false,standalone=false}={}){
- return !standalone&&!/iPad/i.test(userAgent)&&(/iPhone|iPod/i.test(platform)||/iPhone|iPod|Windows Phone|Android.*Mobile/i.test(userAgent)||mobile===true);
+export function shouldShowMobileInstall({userAgent='',platform='',mobile=false,standalone=false,touchPoints=0,coarsePointer=false,screenShortSide=Infinity}={}){
+ if(standalone||/iPad/i.test(userAgent))return false;
+ return /iPhone|iPod/i.test(platform)||/iPhone|iPod|Windows Phone|Android.*Mobile/i.test(userAgent)||mobile===true||(touchPoints>0&&coarsePointer&&screenShortSide<=600);
 }

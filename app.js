@@ -1,5 +1,5 @@
 import {configured,connect} from './cloud.js';
-import {cats,today,toCents,format,totals,days,dayTotals,guessCategory,parseReceipt,parseSpeech,validate} from './core.js';
+import {cats,today,toCents,format,totals,days,dayTotals,guessCategory,parseReceipt,parseSpeech,validate,shouldShowMobileInstall} from './core.js?v=kova2';
 const $=id=>document.getElementById(id),dialog=$('entryDialog'),form=$('entryForm'),key='family-budget-v1';
 let items=[],range=7,editing=null,recognition=null,ocrToken=0;
 const categoryKey='family-budget-categories-v1',custom={expense:[],income:[]},defaultCats={expense:[...cats.expense],income:[...cats.income]};
@@ -104,7 +104,7 @@ $('profileButton').onclick=$('budgetLabel').onclick=()=>{if(saving||authInitiali
 $('closeProfile').onclick=()=>profileDialog.close();
 $('loginTab').onclick=()=>setAuthMode('login');$('registerTab').onclick=()=>setAuthMode('register');
 function authError(e){const c=e?.code||'';if(c.includes('invalid-credential')||c.includes('wrong-password')||c.includes('user-not-found'))return 'Email или пароль неверны.';if(c.includes('email-already-in-use'))return 'Такой email уже зарегистрирован.';if(c.includes('weak-password'))return 'Пароль слишком простой.';if(c.includes('too-many-requests'))return 'Слишком много попыток. Попробуй позже.';if(c.includes('network'))return 'Проверь интернет.';return 'Не удалось выполнить действие. Проверь данные или попробуй позже.'}
-authForm.onsubmit=async e=>{e.preventDefault();if(!cloud||saving)return;const email=$('authEmail').value.trim(),password=$('authPassword').value,name=$('authName').value.trim();$('authSubmit').disabled=true;try{if(authMode==='register'){await cloud.register(email,password,name);$('authMessage').textContent='Письмо подтверждения отправлено. Не видишь письмо? Проверь папку «Спам».'}else{await cloud.login(email,password);$('authMessage').textContent='Вход выполнен.'}$('authPassword').value=''}catch(e){$('authMessage').textContent=authError(e)}finally{$('authSubmit').disabled=false}};
+authForm.onsubmit=async e=>{e.preventDefault();if(!cloud||saving)return;const email=$('authEmail').value.trim(),password=$('authPassword').value,name=$('authName').value.trim();$('authSubmit').disabled=true;try{if(authMode==='register'){await cloud.register(email,password,name);$('authMessage').textContent='Письмо подтверждения отправлено. Не видишь письмо? Проверь папку «Спам».';showInstallAfterRegistration()}else{await cloud.login(email,password);$('authMessage').textContent='Вход выполнен.'}$('authPassword').value=''}catch(e){$('authMessage').textContent=authError(e)}finally{$('authSubmit').disabled=false}};
 $('resetPassword').onclick=async()=>{if(!cloud)return;const email=$('authEmail').value.trim();if(!email){$('authMessage').textContent='Укажи email.';return}try{await cloud.reset(email);$('authMessage').textContent='Если аккаунт существует, письмо отправлено.'}catch(e){$('authMessage').textContent=authError(e)}};
 $('verifyEmail').onclick=async()=>{try{await cloud.verify();$('authMessage').textContent='Письмо подтверждения отправлено. Проверь папку «Спам», если его нет во входящих.'}catch(e){$('authMessage').textContent=authError(e)}};
 $('refreshVerification').onclick=async()=>{try{const user=await cloud.reload();await switchUser(user);if(!user?.emailVerified)$('authMessage').textContent='Email ещё не подтверждён. Проверь папку «Спам» и перейди по ссылке из письма.'}catch(e){$('authMessage').textContent=authError(e)}};
@@ -160,5 +160,7 @@ setAuthMode('login');profileUI();
 if(configured){connect().then(c=>{cloud=c;cloud.watch(user=>{void switchUser(user)})}).catch(()=>{authInitializing=false;loadState(guestState());$('authMessage').textContent='Не удалось подключиться к облаку. Гостевой режим доступен.';authForm.hidden=true})}
 window.addEventListener('focus',()=>{if(remoteUser&&!dialog.open&&!saving)void refreshCloud()});
 
-$('installKova').onclick=()=>$('installDialog').showModal();
+function showInstall(afterRegistration=false){$('installRegistrationNote').hidden=!afterRegistration;if(!$('installDialog').open)$('installDialog').showModal()}
+function showInstallAfterRegistration(){if(shouldShowMobileInstall({userAgent:navigator.userAgent,platform:navigator.platform,mobile:navigator.userAgentData?.mobile,standalone:navigator.standalone===true||window.matchMedia('(display-mode: standalone)').matches}))showInstall(true)}
+$('installKova').onclick=()=>showInstall();
 $('closeInstall').onclick=()=>$('installDialog').close();

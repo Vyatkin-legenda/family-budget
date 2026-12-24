@@ -1,7 +1,18 @@
-import test from 'node:test';import assert from 'node:assert/strict';import {toCents,totals,days,dayTotals,parseReceipt,parseSpeech,validate,cats} from './core.js';
+import test from 'node:test';import assert from 'node:assert/strict';import {toCents,totals,days,dayTotals,parseReceipt,parseSpeech,validate,cats,shouldShowMobileInstall} from './core.js';
 test('Копейки и исправление',()=>{let items=[{type:'income',cents:toCents('10 000'),date:'2026-12-24'},{type:'expense',cents:toCents('149,90'),date:'2026-12-24'},{type:'expense',cents:toCents('300,10'),date:'2026-12-24'}];assert.equal(totals(items).balance,955000);items[2].cents=toCents('300,09');assert.equal(totals(items).balance,955001);assert.equal(dayTotals(items,['2026-12-24'])[0].cents,44999);assert.equal(totals(JSON.parse(JSON.stringify(items))).balance,955001)});
 test('Некорректная сумма',()=>{for(const s of ['-5','0','2.123','abc','1e3','','1,2,3'])assert.equal(toCents(s),null);assert.equal(toCents('1,5'),150)});
 test('Чеки',()=>{assert.equal(parseReceipt('Хлеб 45,10\nМолоко 80,00\nИТОГО 125,10\nНДС 20 20,00'),12510);assert.equal(parseReceipt('К ОПЛАТЕ\n1 234,56'),123456);assert.equal(parseReceipt('Дата 24.12.2026'),null)});
 test('Голос и текст',()=>{assert.equal(parseSpeech('Потратил 450 рублей на продукты').cents,45000);assert.equal(parseSpeech('потратил четыреста пятьдесят рублей на продукты').cents,45000);assert.equal(parseSpeech('Потратил 450 рублей на продукты').category,'Продукты')});
 test('Даты',()=>assert.deepEqual(days(2,new Date(2026,11,24)),['2026-12-23','2026-12-24']));
 test('Своя категория',()=>{cats.expense.push('Питомцы');assert.ok(validate({id:'1',type:'expense',category:'Питомцы',cents:100,date:'2026-12-24',description:'Корм'}));assert.ok(!validate({id:'2',type:'income',category:'Питомцы',cents:100,date:'2026-12-24',description:''}))});
+
+test('Инструкция только на телефоне после регистрации',()=>{
+ assert.equal(shouldShowMobileInstall({userAgent:'Mozilla/5.0 (iPhone; CPU iPhone OS 26_0 like Mac OS X) Mobile Safari'}),true);
+ assert.equal(shouldShowMobileInstall({userAgent:'Mozilla/5.0 (Linux; Android 15; Pixel 8) Chrome/130 Mobile Safari'}),true);
+ assert.equal(shouldShowMobileInstall({userAgent:'Mozilla/5.0 (Windows NT 10.0; Win64; x64) Chrome/130',mobile:false}),false);
+ assert.equal(shouldShowMobileInstall({userAgent:'Mozilla/5.0 (Macintosh; Intel Mac OS X) Safari'}),false);
+ assert.equal(shouldShowMobileInstall({userAgent:'Mozilla/5.0 (iPad; CPU OS 26_0) Mobile Safari'}),false);
+ assert.equal(shouldShowMobileInstall({userAgent:'Mozilla/5.0 (Linux; Android 15) Chrome/130 Safari'}),false);
+ assert.equal(shouldShowMobileInstall({userAgent:'iPhone',standalone:true}),false);
+ assert.equal(shouldShowMobileInstall({userAgent:'Android 15 Mobile',standalone:true}),false);
+});

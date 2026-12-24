@@ -3,23 +3,71 @@ service cloud.firestore {
  match /databases/{database}/documents {
   function verified() { return request.auth != null && request.auth.token.email_verified == true; }
   function me(uid) { return verified() && request.auth.uid == uid; }
-  function uuid(id) { return id is string && id.matches('^[0-9a-f-]{36}$'); }
+  function uuid(id) { return id is string && id.matches('^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$'); }
   function familyPath(id) { return /databases/$(database)/documents/families/$(id); }
   function membershipPath(uid) { return /databases/$(database)/documents/familyMemberships/$(uid); }
   function invitePath(code) { return /databases/$(database)/documents/familyInvites/$(code); }
   function familyOwner(id) { return verified() && get(familyPath(id)).data.owner == request.auth.uid; }
   function familyMember(id) { return verified() && exists(membershipPath(request.auth.uid)) && get(membershipPath(request.auth.uid)).data.groupId == id; }
+  // Budget records are kept as arrays for compatibility with existing accounts.
+  // New writes may add/edit/delete one entry OR append one custom category.
+  function validCategory(value) {
+    return value is string && value.size() > 0 && value.size() <= 30 && value == value.trim() && !value.matches('(?s).*[[:cntrl:]].*');
+  }
+  function builtinCategories(kind) {
+    return kind == 'expense'
+      ? ['Продукты','Транспорт','Дом','Здоровье','Развлечения','Образование','Покупки','Другое']
+      : ['Зарплата','Подработка','Подарок','Другое'];
+  }
+  function validDate(value) {
+    return value is string && (value.matches('^[0-9]{4}-((01|03|05|07|08|10|12)-(0[1-9]|[12][0-9]|3[01])|(04|06|09|11)-(0[1-9]|[12][0-9]|30)|02-(0[1-9]|1[0-9]|2[0-8]))$')
+      || value.matches('^([0-9]{2}(0[48]|[2468][048]|[13579][26])|([02468][048]|[13579][26])00)-02-29$'));
+  }
+  function validItem(item,categories) {
+    return item is map && item.keys().hasOnly(['id','type','cents','date','category','description'])
+      && (uuid(item.id) || (item.id is string && item.id.size() <= 18 && item.id.matches('^r-[1-9][0-9]*$')))
+      && item.type in ['expense','income']
+      && item.cents is int && item.cents > 0 && item.cents <= 100000000000
+      && validDate(item.date)
+      && validCategory(item.category)
+      && (item.category in builtinCategories(item.type) || item.category in categories[item.type])
+      && item.description is string && item.description.size() <= 100;
+  }
+  function validItemDelta(next,previous,categories,revision) {
+    let added = next.removeAll(previous);
+    let removed = previous.removeAll(next);
+    return next.toSet().size() == next.size()
+      && added.size() <= 1 && removed.size() <= 1
+      && next.size() == previous.size() + added.size() - removed.size()
+      && (added.size() == 0 || (validItem(added[0],categories)
+        && ((removed.size() == 0 && added[0].id == 'r-' + string(revision))
+          || (removed.size() == 1 && removed[0].id == added[0].id))));
+  }
+  function validCategoryDelta(next,previous,kind) {
+    let added = next.removeAll(previous);
+    return next == previous || (added.size() == 1 && validCategory(added[0])
+      && !(added[0] in builtinCategories(kind)) && next == previous.concat(added));
+  }
+  function validBudgetDelta(next,previous) {
+    return ((next.categories == previous.categories
+      && validItemDelta(next.items,previous.items,next.categories,next.revision))
+      || (next.items == previous.items
+      && ((next.categories.income == previous.categories.income
+        && validCategoryDelta(next.categories.expense,previous.categories.expense,'expense'))
+        || (next.categories.expense == previous.categories.expense
+        && validCategoryDelta(next.categories.income,previous.categories.income,'income')))));
+  }
   function validBudget(data) {
     return data.items is list && data.items.size() <= 2000
       && data.categories is map && data.categories.keys().hasOnly(['expense','income'])
       && data.categories.expense is list && data.categories.expense.size() <= 100
       && data.categories.income is list && data.categories.income.size() <= 100
-      && data.revision is int && data.revision > 0 && data.updatedAt == request.time;
+      && data.revision is int && data.revision > 0 && data.revision <= 9007199254740991 && data.updatedAt == request.time;
   }
   match /budgets/{uid} {
     allow read: if me(uid);
-    allow create: if me(uid) && request.resource.data.keys().hasOnly(['items','categories','revision','updatedAt']) && validBudget(request.resource.data) && request.resource.data.revision == 1;
-    allow update: if me(uid) && request.resource.data.keys().hasOnly(['items','categories','revision','updatedAt']) && validBudget(request.resource.data) && request.resource.data.revision == resource.data.revision + 1;
+    allow create: if me(uid) && request.resource.data.keys().hasOnly(['items','categories','revision','updatedAt']) && validBudget(request.resource.data) && request.resource.data.revision == 1 && validBudgetDelta(request.resource.data,{'items':[],'categories':{'expense':[],'income':[]}});
+    allow update: if me(uid) && request.resource.data.keys().hasOnly(['items','categories','revision','updatedAt']) && validBudget(request.resource.data) && request.resource.data.revision == resource.data.revision + 1 && validBudgetDelta(request.resource.data,resource.data);
     allow delete: if false;
   }
   match /families/{id} {
@@ -27,14 +75,14 @@ service cloud.firestore {
     allow create: if verified() && uuid(id)
       && request.resource.data.keys().hasOnly(['owner','name','items','categories','revision','updatedAt'])
       && request.resource.data.owner == request.auth.uid
-      && request.resource.data.name is string && request.resource.data.name.size() > 0 && request.resource.data.name.size() <= 40
+      && request.resource.data.name is string && request.resource.data.name.size() > 0 && request.resource.data.name.size() <= 40 && request.resource.data.name == request.resource.data.name.trim()
       && validBudget(request.resource.data) && request.resource.data.revision == 1
       && request.resource.data.items.size() == 0 && request.resource.data.categories.expense.size() == 0 && request.resource.data.categories.income.size() == 0
       && !exists(membershipPath(request.auth.uid))
       && getAfter(membershipPath(request.auth.uid)).data.groupId == id;
     allow update: if familyMember(id) && validBudget(request.resource.data)
       && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['items','categories','revision','updatedAt'])
-      && request.resource.data.revision == resource.data.revision + 1;
+      && request.resource.data.revision == resource.data.revision + 1 && validBudgetDelta(request.resource.data,resource.data);
     allow list, delete: if false;
   }
   match /familyMemberships/{uid} {

@@ -159,3 +159,6 @@ $('leaveFamily').onclick=()=>{if(confirm('Выйти из семейной гр�
 setAuthMode('login');profileUI();
 if(configured){connect().then(c=>{cloud=c;cloud.watch(user=>{void switchUser(user)})}).catch(()=>{authInitializing=false;loadState(guestState());$('authMessage').textContent='Не удалось подключиться к облаку. Гостевой режим доступен.';authForm.hidden=true})}
 window.addEventListener('focus',()=>{if(remoteUser&&!dialog.open&&!saving)void refreshCloud()});
+
+$('installKova').onclick=()=>$('installDialog').showModal();
+$('closeInstall').onclick=()=>$('installDialog').close();

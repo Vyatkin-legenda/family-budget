@@ -168,3 +168,9 @@ function showInstall(afterRegistration=false){$('installRegistrationNote').hidde
 function showInstallAfterRegistration(){if(shouldShowMobileInstall({userAgent:navigator.userAgent,platform:navigator.platform,mobile:navigator.userAgentData?.mobile,standalone:navigator.standalone===true||window.matchMedia('(display-mode: standalone)').matches}))showInstall(true)}
 $('installKova').onclick=()=>showInstall();
 $('closeInstall').onclick=()=>$('installDialog').close();
+
+const ratingButton=$('ratingButton'),ratingDialog=$('ratingDialog'),ratingFrame=$('ratingFrame');
+if(ratingButton&&ratingDialog&&ratingFrame){
+ ratingButton.onclick=()=>{if(!ratingFrame.hasAttribute('src'))ratingFrame.src=ratingFrame.dataset.src;ratingDialog.showModal()};
+ $('closeRating').onclick=()=>ratingDialog.close();
+}

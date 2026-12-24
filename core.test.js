@@ -40,3 +40,9 @@ test('Мобильная подсказка при desktop UA и узком се
  assert.equal(shouldShowMobileInstall({userAgent:'Windows NT',touchPoints:0,coarsePointer:false,screenShortSide:390}),false);
  assert.equal(shouldShowMobileInstall({userAgent:'iPhone',touchPoints:5,coarsePointer:true,screenShortSide:390,standalone:true}),false);
 });
+
+test('Firebase хранит вход между перезапусками и поддерживает явный выход',async()=>{
+ const {readFile}=await import('node:fs/promises');const source=await readFile(new URL('./cloud.js',import.meta.url),'utf8');
+ assert.match(source,/setPersistence\(session,auth\.browserLocalPersistence\)/);
+ assert.match(source,/async logout\(\)\{return auth\.signOut\(session\)\}/);
+});

@@ -8,7 +8,7 @@ export async function connect(){
  const [a,auth,db]=await Promise.all([import(base+'firebase-app.js'),import(base+'firebase-auth.js'),import(base+'firebase-firestore.js')]);
  const app=a.initializeApp(firebaseConfig),session=auth.getAuth(app),store=db.getFirestore(app);
  session.languageCode='ru';
- await auth.setPersistence(session,auth.browserSessionPersistence);
+ try{await auth.setPersistence(session,auth.browserLocalPersistence)}catch{await auth.setPersistence(session,auth.browserSessionPersistence)}
  const ref=(collection,id)=>db.doc(store,collection,id);
  const budgetRef=(uid,groupId)=>groupId?ref('families',groupId):ref('budgets',uid);
  const memberRef=uid=>ref('familyMemberships',uid), inviteRef=code=>ref('familyInvites',code);

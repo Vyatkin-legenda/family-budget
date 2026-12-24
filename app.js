@@ -1,4 +1,4 @@
-import {configured,connect} from './cloud.js?v=kova8';
+import {configured,connect} from './cloud.js?v=kova9';
 import {cats,today,toCents,format,totals,days,dayTotals,parseSpeech,validate,validCategory,csvCell,shouldShowMobileInstall} from './core.js?v=kova8';
 const $=id=>document.getElementById(id),dialog=$('entryDialog'),form=$('entryForm'),key='family-budget-v1';
 let items=[],range=7,editing=null,recognition=null;
